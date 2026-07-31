@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Realtime Chat</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+
+ 
+  #joinScreen {
+    background: #1e293b;
+    padding: 40px;
+    border-radius: 12px;
+    width: 320px;
+    text-align: center;
+  }
+  #joinScreen h2 { margin-top: 0; }
+  #joinScreen input {
+    width: 100%;
+    padding: 10px;
+    margin: 8px 0;
+    border-radius: 6px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: white;
+  }
+  #joinScreen button {
+    width: 100%;
+    padding: 10px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 6px;
+    background: #3b82f6;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  #joinScreen button:hover { background: #2563eb; }
+
+
+  #chatScreen {
+    display: none;
+    width: 700px;
+    height: 500px;
+    background: #1e293b;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  #chatContainer { display: flex; height: 100%; }
+  #sidebar {
+    width: 180px;
+    background: #0f172a;
+    padding: 16px;
+    border-right: 1px solid #334155;
+  }
+  #sidebar h3 { margin-top: 0; font-size: 14px; color: #94a3b8; }
+  #userList { list-style: none; padding: 0; margin: 0; }
+  #userList li { padding: 4px 0; font-size: 14px; }
+  #userList li::before { content: "🟢 "; }
+
+  #chatMain { flex: 1; display: flex; flex-direction: column; }
+  #roomTitle {
+    padding: 12px 16px;
+    background: #334155;
+    font-weight: bold;
+  }
+  #messages {
+    flex: 1;
+    padding: 16px;
+    overflow-y: auto;
+  }
+  .msg { margin-bottom: 10px; }
+  .msg .meta { font-size: 12px; color: #94a3b8; }
+  .msg .text { background: #334155; padding: 8px 12px; border-radius: 8px; display: inline-block; margin-top: 2px; }
+  .msg.system .text { background: transparent; color: #64748b; font-style: italic; padding: 0; }
+
+  #inputArea {
+    display: flex;
+    padding: 12px;
+    border-top: 1px solid #334155;
+  }
+  #msgInput {
+    flex: 1;
+    padding: 10px;
+    border-radius: 6px;
+    border: none;
+    background: #0f172a;
+    color: white;
+    border: 1px solid #334155;
+  }
+  #sendBtn {
+    margin-left: 8px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    background: #3b82f6;
+    color: white;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+
+<div id="joinScreen">
+  <h2>Join Chat</h2>
+  <input id="usernameInput" placeholder="Your name" />
+  <input id="roomInput" placeholder="Room name (e.g. General)" />
+  <button id="joinBtn">Join Room</button>
+</div>
+
+<div id="chatScreen">
+  <div id="chatContainer">
+    <div id="sidebar">
+      <h3>ONLINE</h3>
+      <ul id="userList"></ul>
+    </div>
+    <div id="chatMain">
+      <div id="roomTitle">Room: <span id="roomNameDisplay"></span></div>
+      <div id="messages"></div>
+      <div id="inputArea">
+        <input id="msgInput" placeholder="Type a message..." autocomplete="off" />
+        <button id="sendBtn">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+
+  const joinScreen = document.getElementById('joinScreen');
+  const chatScreen = document.getElementById('chatScreen');
+  const usernameInput = document.getElementById('usernameInput');
+  const roomInput = document.getElementById('roomInput');
+  const joinBtn = document.getElementById('joinBtn');
+  const roomNameDisplay = document.getElementById('roomNameDisplay');
+  const messagesDiv = document.getElementById('messages');
+  const msgInput = document.getElementById('msgInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const userList = document.getElementById('userList');
+
+  let username = '';
+  let room = '';
+
+
+  joinBtn.addEventListener('click', () => {
+    username = usernameInput.value.trim();
+    room = roomInput.value.trim();
+    if (!username || !room) {
+      alert('Please enter your name and a room name');
+      return;
+    }
+    socket.emit('joinRoom', { username, room });
+    joinScreen.style.display = 'none';
+    chatScreen.style.display = 'block';
+    roomNameDisplay.textContent = room;
+  });
+
+  function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text) return;
+    socket.emit('chatMessage', text);
+    msgInput.value = '';
+  }
+  sendBtn.addEventListener('click', sendMessage);
+  msgInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') sendMessage();
+  });
+
+
+  socket.on('message', (msg) => {
+    const div = document.createElement('div');
+    div.classList.add('msg');
+    if (msg.username === 'System') div.classList.add('system');
+    div.innerHTML = `
+      <div class="meta">${msg.username} • ${msg.time}</div>
+      <div class="text">${msg.text}</div>
+    `;
+    messagesDiv.appendChild(div);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  });
+
+
+  socket.on('roomUsers', (users) => {
+    userList.innerHTML = '';
+    users.forEach((u) => {
+      const li = document.createElement('li');
+      li.textContent = u.username;
+      userList.appendChild(li);
+    });
+  });
+</script>
+</body>
+</html>
